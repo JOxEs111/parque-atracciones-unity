@@ -27,6 +27,8 @@ public static class GeneradorMateriales
         Crear("M_Tejado", "8D4A1F");
         Crear("M_Metal", "8A9299");
         Crear("M_Madera", "9C6B3F");
+        Crear("M_Follaje", "6E9E55"); // copas y plantas, más oscuro que el césped
+        Crear("M_Rojo", "C4473D");    // acento: arco, tornos, máquinas expendedoras
         Crear("M_Vidrio", "BCDCEC", 0.35f);
         Crear("M_Agua", "8CC4EA", 0.75f);
 

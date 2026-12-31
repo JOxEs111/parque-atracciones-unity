@@ -16,5 +16,26 @@
 - No editar a mano archivos `.unity` ni `.prefab`: se generan con scripts de Editor.
 
 ## Git
-- Commits pequeños, sin `Co-Authored-By`, con la identidad git local.
+Flujo
+- Nadie commitea directamente en main. main debe abrir en Unity sin errores.
+- Cada tarea va en su propia rama, creada desde main actualizado (git switch main, git pull, git switch -c <rama>).
+- Nombres de rama: faseN/tema (por ejemplo fase2/edificios); para documentación y configuración, docs/tema.
+
+Commits
+- Pequeños y frecuentes, cada vez que algo funcione, con la identidad git local y sin Co-Authored-By.
+- Antes de commitear: recordarme guardar en Unity (Ctrl+S y File > Save Project) y revisar git status.
+- git add solo de los archivos de la tarea, siempre con sus .meta. Si Unity ha modificado archivos ajenos a la tarea, no añadirlos.
+- No subir Library, Temp, Obj, Logs, Build, Builds ni Data.
 - Preguntar antes de hacer push.
+
+Integración
+- Antes del Pull Request: git fetch, git merge origin/main (no rebase), probar en Unity y subir.
+- El PR a main se fusiona con "Create a merge commit", sin squash, y después se borra la rama.
+
+Conflictos
+- git merge --abort y avisarme para hablar con el responsable del archivo.
+- En .unity, .prefab y .asset no se mezclan líneas a mano: se conserva la versión del responsable y, si hace falta, se regenera.
+
+Prohibido
+- git push --force, git reset --hard y git add -f.
+- git restore descarta cambios sin commitear: enseñar antes git diff y preguntar.

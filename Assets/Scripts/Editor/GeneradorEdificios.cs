@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 
@@ -33,8 +34,8 @@ public static class GeneradorEdificios
         UtilPrefabs.Guardar(CrearPuerta("E5", Ancho, Alto, Grosor, matMuro, matMarco, matMadera), Categoria);
         UtilPrefabs.Guardar(CrearVentana("E6", Ancho, Alto, Grosor, matMarco, matCristal, matMuro), Categoria);
         UtilPrefabs.Guardar(CrearTejado("E7", Ancho, 0.5f, matTejado), Categoria);
-        UtilPrefabs.Guardar(CrearCupula("E8", Ancho, 3.0f, matTejado), Categoria);
-        UtilPrefabs.Guardar(CrearMarquesina("E9", Ancho, 3.0f, Grosor, matMarco, matCristal), Categoria);
+        UtilPrefabs.Guardar(CrearCupula("E8", Ancho * 2f, 3.0f, matTejado), Categoria);
+        UtilPrefabs.Guardar(CrearMarquesina("E9", Ancho, 3.0f, Grosor, matTejado), Categoria);
 
         AssetDatabase.SaveAssets();
         Debug.Log($"Prefabs E1-E9 generados en {UtilPrefabs.CarpetaPrefabs}/{Categoria}.");
@@ -166,22 +167,44 @@ public static class GeneradorEdificios
         return raiz;
     }
 
+    /// <summary>Media esfera apoyada en Y=0. GeneradorEscena ajusta su planta; la altura no cambia.</summary>
     private static GameObject CrearCupula(string nombre, float huella, float alto, Material mat)
     {
         var raiz = UtilPrefabs.Raiz(nombre);
-        UtilPrefabs.Primitiva(raiz, "Malla_Cupula", PrimitiveType.Sphere, Vector3.zero, new Vector3(huella, alto * 2f, huella), mat);
+        var malla = UtilPrefabs.GuardarMalla(MallaCupula(huella * 0.5f, alto), Categoria, $"{nombre}_Malla");
+        UtilPrefabs.PiezaMalla(raiz, "Malla_Cupula", malla, mat);
         UtilPrefabs.Colision(raiz, new Vector3(0f, alto * 0.5f, 0f), new Vector3(huella, alto, huella));
         return raiz;
     }
 
-    private static GameObject CrearMarquesina(string nombre, float huella, float alto, float grosor, Material matSoporte, Material matCubierta)
+    /// <summary>Sin cara inferior: siempre va sobre un tejado.</summary>
+    private static Mesh MallaCupula(float radio, float alto)
+    {
+        const int gajos = 24, franjas = 6;
+        Vector3 Punto(int gajo, int franja)
+        {
+            float longitud = 2f * Mathf.PI * (gajo % gajos) / gajos;
+            float latitud = 0.5f * Mathf.PI * franja / franjas;
+            return new Vector3(radio * Mathf.Cos(latitud) * Mathf.Cos(longitud), alto * Mathf.Sin(latitud),
+                radio * Mathf.Cos(latitud) * Mathf.Sin(longitud));
+        }
+
+        var caras = new List<Vector3[]>();
+        for (var g = 0; g < gajos; g++)
+        {
+            for (var f = 0; f < franjas - 1; f++)
+                caras.Add(new[] { Punto(g, f), Punto(g + 1, f), Punto(g + 1, f + 1), Punto(g, f + 1) });
+            caras.Add(new[] { new Vector3(0f, alto, 0f), Punto(g, franjas - 1), Punto(g + 1, franjas - 1) });
+        }
+        return UtilPrefabs.MallaConvexa(caras.ToArray());
+    }
+
+    /// <summary>Solo la cubierta, con la cara superior en Y=alto: los postes los pone GeneradorEscena.</summary>
+    private static GameObject CrearMarquesina(string nombre, float huella, float alto, float canto, Material mat)
     {
         var raiz = UtilPrefabs.Raiz(nombre);
-        float posteOffset = huella * 0.5f - grosor * 0.5f;
-        CrearBloque("Poste_1", raiz, new Vector3(grosor, alto, grosor), new Vector3(-posteOffset, 0f, -posteOffset), matSoporte);
-        CrearBloque("Poste_2", raiz, new Vector3(grosor, alto, grosor), new Vector3(posteOffset, 0f, -posteOffset), matSoporte);
-        CrearBloque("Cubierta", raiz, new Vector3(huella, 0.15f, huella), new Vector3(0f, alto - 0.15f, 0f), matCubierta);
-        UtilPrefabs.Colision(raiz, new Vector3(0f, alto - 0.075f, 0f), new Vector3(huella, 0.15f, huella));
+        CrearBloque("Cubierta", raiz, new Vector3(huella, canto, huella), new Vector3(0f, alto - canto, 0f), mat);
+        UtilPrefabs.Colision(raiz, new Vector3(0f, alto - canto * 0.5f, 0f), new Vector3(huella, canto, huella));
         return raiz;
     }
 }

@@ -11,6 +11,7 @@ public static class GeneradorEdificios
     private const float Ancho = 2.0f;
     private const float Alto = 3.5f;
     private const float EjePared = -Grosor * 0.5f; // Z del centro del grosor
+    private const float GrosorFondo = 0.03f;       // panel opaco pegado a la cara interior
     private const string Categoria = "Edificios";
 
     [MenuItem("Parque/2. Prefabs/Edificios", priority = 21)]
@@ -20,12 +21,13 @@ public static class GeneradorEdificios
         Material matMarco = UtilPrefabs.CargarMaterial("M_Metal");
         Material matCristal = UtilPrefabs.CargarMaterial("M_Vidrio");
         Material matTejado = UtilPrefabs.CargarMaterial("M_Tejado");
+        Material matMadera = UtilPrefabs.CargarMaterial("M_Madera");
 
         UtilPrefabs.Guardar(CrearPared("E1", Ancho, Alto, Grosor, matMuro), Categoria);
         UtilPrefabs.Guardar(CrearEsquina("E2", Ancho, Alto, Grosor, matMuro), Categoria);
-        UtilPrefabs.Guardar(CrearParedConHueco("E3", Ancho, Alto, Grosor, 1.0f, 2.2f, matMuro), Categoria);
+        UtilPrefabs.Guardar(CrearVentanilla("E3", Ancho, Alto, Grosor, matMuro, matMarco, matMadera), Categoria);
         UtilPrefabs.Guardar(CrearParedAcristalada("E4", Ancho, Alto, Grosor, matMarco, matCristal), Categoria);
-        UtilPrefabs.Guardar(CrearPuerta("E5", Ancho, Alto, Grosor, matMarco, matMuro), Categoria);
+        UtilPrefabs.Guardar(CrearPuerta("E5", Ancho, Alto, Grosor, matMuro, matMarco, matMadera), Categoria);
         UtilPrefabs.Guardar(CrearVentana("E6", Ancho, Alto, Grosor, matMarco, matCristal, matMuro), Categoria);
         UtilPrefabs.Guardar(CrearTejado("E7", Ancho, 0.5f, matTejado), Categoria);
         UtilPrefabs.Guardar(CrearCupula("E8", Ancho, 3.0f, matTejado), Categoria);
@@ -42,6 +44,10 @@ public static class GeneradorEdificios
     /// <summary>Una sola caja con las medidas de la pared, también si tiene hueco: los edificios no son visitables.</summary>
     private static void ColisionPared(GameObject raiz, float ancho, float alto, float grosor)
         => UtilPrefabs.Colision(raiz, new Vector3(0f, alto * 0.5f, EjePared), new Vector3(ancho, alto, grosor));
+
+    /// <summary>Tapa un hueco por detrás para que no se vea el interior, que está vacío.</summary>
+    private static void CrearFondo(GameObject raiz, float ancho, float alto, float yInferior, float grosor, Material mat)
+        => CrearBloque("Fondo", raiz, new Vector3(ancho, alto, GrosorFondo), new Vector3(0f, yInferior, -grosor + GrosorFondo * 0.5f), mat);
 
     private static GameObject CrearPared(string nombre, float ancho, float alto, float grosor, Material mat)
     {
@@ -79,6 +85,22 @@ public static class GeneradorEdificios
         return raiz;
     }
 
+    /// <summary>Pared con un hueco a la altura del mostrador, que sale 0,25 m de la fachada.</summary>
+    private static GameObject CrearVentanilla(string nombre, float ancho, float alto, float grosor, Material matMuro, Material matFondo, Material matMostrador)
+    {
+        float huecoAncho = 1.4f;
+        float huecoAlto = 2.2f;
+        float antepecho = 1.0f;
+        float vuelo = 0.25f;
+        float fondoMostrador = grosor - GrosorFondo + vuelo;
+
+        var raiz = CrearParedConHueco(nombre, ancho, alto, grosor, huecoAncho, huecoAlto, matMuro);
+        CrearBloque("Antepecho", raiz, new Vector3(huecoAncho, antepecho, grosor), new Vector3(0f, 0f, EjePared), matMuro);
+        CrearFondo(raiz, huecoAncho, huecoAlto - antepecho, antepecho, grosor, matFondo);
+        CrearBloque("Mostrador", raiz, new Vector3(huecoAncho, 0.06f, fondoMostrador), new Vector3(0f, antepecho, vuelo - fondoMostrador * 0.5f), matMostrador);
+        return raiz;
+    }
+
     private static GameObject CrearParedAcristalada(string nombre, float ancho, float alto, float grosor, Material matMarco, Material matCristal)
     {
         var raiz = UtilPrefabs.Raiz(nombre);
@@ -88,14 +110,27 @@ public static class GeneradorEdificios
         CrearBloque("Izq", raiz, new Vector3(marco, alto - marco * 2f, grosor), new Vector3(-ancho * 0.5f + marco * 0.5f, marco, EjePared), matMarco);
         CrearBloque("Der", raiz, new Vector3(marco, alto - marco * 2f, grosor), new Vector3(ancho * 0.5f - marco * 0.5f, marco, EjePared), matMarco);
         CrearBloque("Cristal", raiz, new Vector3(ancho - marco * 2f, alto - marco * 2f, 0.04f), new Vector3(0f, marco, EjePared), matCristal);
+        CrearFondo(raiz, ancho - marco * 2f, alto - marco * 2f, marco, grosor, matMarco);
         ColisionPared(raiz, ancho, alto, grosor);
         return raiz;
     }
 
-    private static GameObject CrearPuerta(string nombre, float ancho, float alto, float grosor, Material matMarco, Material matHoja)
+    private static GameObject CrearPuerta(string nombre, float ancho, float alto, float grosor, Material matMuro, Material matMarco, Material matHoja)
     {
-        var raiz = CrearParedConHueco(nombre, ancho, alto, grosor, 1.0f, 2.2f, matMarco);
-        CrearBloque("Hoja_Puerta", raiz, new Vector3(0.92f, 2.15f, 0.08f), new Vector3(0f, 0f, EjePared), matHoja);
+        float huecoAncho = 1.0f;
+        float huecoAlto = 2.2f;
+        float marco = 0.06f;
+        float hojaAncho = huecoAncho - marco * 2f;
+        float hojaAlto = huecoAlto - marco;
+        float marcoX = (huecoAncho - marco) * 0.5f;
+
+        var raiz = CrearParedConHueco(nombre, ancho, alto, grosor, huecoAncho, huecoAlto, matMuro);
+        // El marco sobresale 3 cm de la fachada y la hoja lo rellena sin rendijas
+        CrearBloque("Marco_Izq", raiz, new Vector3(marco, huecoAlto, 0.18f), new Vector3(-marcoX, 0f, -0.06f), matMarco);
+        CrearBloque("Marco_Der", raiz, new Vector3(marco, huecoAlto, 0.18f), new Vector3(marcoX, 0f, -0.06f), matMarco);
+        CrearBloque("Marco_Sup", raiz, new Vector3(hojaAncho, marco, 0.18f), new Vector3(0f, hojaAlto, -0.06f), matMarco);
+        CrearBloque("Hoja_Puerta", raiz, new Vector3(hojaAncho, hojaAlto, 0.08f), new Vector3(0f, 0f, EjePared), matHoja);
+        CrearBloque("Tirador", raiz, new Vector3(0.04f, 0.3f, 0.08f), new Vector3(0.34f, 0.95f, -0.02f), matMarco);
         return raiz;
     }
 
@@ -110,7 +145,8 @@ public static class GeneradorEdificios
         CrearBloque("Jamba_Izq", raiz, new Vector3(0.5f, ventAlto, grosor), new Vector3(-0.75f, antepecho, EjePared), matMuro);
         CrearBloque("Jamba_Der", raiz, new Vector3(0.5f, ventAlto, grosor), new Vector3(0.75f, antepecho, EjePared), matMuro);
         CrearBloque("Marco_Ventana", raiz, new Vector3(1.0f, ventAlto, grosor * 0.7f), new Vector3(0f, antepecho, EjePared), matMarco);
-        CrearBloque("Cristal_Ventana", raiz, new Vector3(0.86f, ventAlto - 0.14f, 0.04f), new Vector3(0f, antepecho + 0.07f, EjePared), matCristal);
+        // Delante del marco, que es macizo y hace de fondo
+        CrearBloque("Cristal_Ventana", raiz, new Vector3(0.86f, ventAlto - 0.14f, 0.02f), new Vector3(0f, antepecho + 0.07f, -0.02f), matCristal);
         ColisionPared(raiz, ancho, alto, grosor);
         return raiz;
     }

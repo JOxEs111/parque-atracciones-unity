@@ -14,6 +14,9 @@ public static class GeneradorEdificios
     private const float GrosorFondo = 0.03f;       // panel opaco pegado a la cara interior
     private const string Categoria = "Edificios";
 
+    // Hijos de E2, en -X y en +X. GeneradorEscena los busca por nombre.
+    public const string CantoneraIzq = "Cantonera_Izq", CantoneraDer = "Cantonera_Der";
+
     [MenuItem("Parque/2. Prefabs/Edificios", priority = 21)]
     public static void Generar()
     {
@@ -24,7 +27,7 @@ public static class GeneradorEdificios
         Material matMadera = UtilPrefabs.CargarMaterial("M_Madera");
 
         UtilPrefabs.Guardar(CrearPared("E1", Ancho, Alto, Grosor, matMuro), Categoria);
-        UtilPrefabs.Guardar(CrearEsquina("E2", Ancho, Alto, Grosor, matMuro), Categoria);
+        UtilPrefabs.Guardar(CrearEsquina("E2", Ancho - Grosor, Alto, Grosor, matMuro, matTejado), Categoria);
         UtilPrefabs.Guardar(CrearVentanilla("E3", Ancho, Alto, Grosor, matMuro, matMarco, matMadera), Categoria);
         UtilPrefabs.Guardar(CrearParedAcristalada("E4", Ancho, Alto, Grosor, matMarco, matCristal), Categoria);
         UtilPrefabs.Guardar(CrearPuerta("E5", Ancho, Alto, Grosor, matMuro, matMarco, matMadera), Categoria);
@@ -57,15 +60,19 @@ public static class GeneradorEdificios
         return raiz;
     }
 
-    private static GameObject CrearEsquina(string nombre, float ancho, float alto, float grosor, Material mat)
+    /// <summary>
+    /// Pared recta más corta, que acaba a tope contra la cara interior de la pared contigua, y una cantonera que
+    /// abraza la arista. Lleva una en cada lado: GeneradorEscena desactiva la que no cae en la esquina.
+    /// </summary>
+    private static GameObject CrearEsquina(string nombre, float ancho, float alto, float grosor, Material matMuro, Material matCantonera)
     {
-        var raiz = UtilPrefabs.Raiz(nombre);
-        // Tramo en X
-        CrearBloque("Tramo_X", raiz, new Vector3(ancho, alto, grosor), new Vector3(0f, 0f, -ancho * 0.5f + grosor * 0.5f), mat);
-        // Tramo en Z conectado a 90°
-        CrearBloque("Tramo_Z", raiz, new Vector3(grosor, alto, ancho), new Vector3(-ancho * 0.5f + grosor * 0.5f, 0f, 0f), mat);
-        UtilPrefabs.Colision(raiz, new Vector3(0f, alto * 0.5f, -ancho * 0.5f + grosor * 0.5f), new Vector3(ancho, alto, grosor));
-        UtilPrefabs.Colision(raiz, new Vector3(-ancho * 0.5f + grosor * 0.5f, alto * 0.5f, 0f), new Vector3(grosor, alto, ancho));
+        float relieve = 0.05f;
+        float lado = grosor + relieve;
+        float cantoneraX = (ancho + lado) * 0.5f;
+
+        var raiz = CrearPared(nombre, ancho, alto, grosor, matMuro);
+        CrearBloque(CantoneraIzq, raiz, new Vector3(lado, alto, lado), new Vector3(-cantoneraX, 0f, relieve - lado * 0.5f), matCantonera);
+        CrearBloque(CantoneraDer, raiz, new Vector3(lado, alto, lado), new Vector3(cantoneraX, 0f, relieve - lado * 0.5f), matCantonera);
         return raiz;
     }
 

@@ -316,7 +316,7 @@ public static class GeneradorEscena
                 if (esquinas.TryGetValue(t.centro, out var haciaEsquina))
                 {
                     var c = t.centro - haciaEsquina * GrosorPared / 2f;
-                    Colocar(grupo, "E2", c.x, 0f, c.y, rot);
+                    QuitarCantonera(Colocar(grupo, "E2", c.x, 0f, c.y, rot), t.fuera, haciaEsquina);
                     continue;
                 }
                 var modulo = ModuloEn(e, t.centro);
@@ -340,6 +340,15 @@ public static class GeneradorEscena
                 Cubrir(grupo, e.cupula.prefab, new Vector2(e.cupula.x, e.cupula.z), Vector2.one * e.cupula.diametro,
                     AlturaPared + AlturaTejado);
         }
+    }
+
+    /// <summary>E2 trae una cantonera en cada lado: deja solo la que cae sobre la esquina.</summary>
+    static void QuitarCantonera(GameObject esquina, Vector2 fuera, Vector2 haciaEsquina)
+    {
+        if (esquina == null) return;
+        var derecha = new Vector2(fuera.y, -fuera.x); // +X de la pieza ya girada
+        var sobra = Vector2.Dot(derecha, haciaEsquina) > 0f ? GeneradorEdificios.CantoneraIzq : GeneradorEdificios.CantoneraDer;
+        esquina.transform.Find(sobra).gameObject.SetActive(false);
     }
 
     static Pieza ModuloEn(Edificio e, Vector2 centro) => Array.Find(e.modulos, m => m.x == centro.x && m.z == centro.y);

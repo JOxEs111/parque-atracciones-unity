@@ -14,6 +14,7 @@
 - Los prefabs estructurales son propios. De terceros solo texturas, materiales y sonidos, con su licencia anotada en `README.md`.
 - Sin plantillas completas de locomoción, interacción ni interfaz.
 - No editar a mano archivos `.unity` ni `.prefab`: se generan con scripts de Editor.
+- Muestrario.unity solo lo commitea el responsable de la base; los demás pueden regenerarlo para probar, pero no incluirlo en sus commits.
 
 ## Git
 Flujo

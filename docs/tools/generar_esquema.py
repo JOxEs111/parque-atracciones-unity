@@ -29,6 +29,7 @@ def rgb(h):
 NEGRO, BLANCO, GRIS = rgb("1a1a1a"), rgb("ffffff"), rgb("777777")
 SUELO = {"S1": rgb("f2c4cc"), "S2": rgb("e4e4e4"), "S3": rgb("c5dfae")}
 AGUA, EDIF, EXT = rgb("8cc4ea"), rgb("d9b38c"), rgb("d0cbc4")
+PLATAFORMA = rgb("b8b4ac")
 ROJO, AZUL, NARANJA = rgb("c62828"), rgb("1f5fa8"), rgb("e07b00")
 CATEGORIA = {"Suelos": rgb("5d6d7e"), "Edificios": rgb("8d4a1f"), "Entrada": rgb("6a1b9a"),
              "Mobiliario": rgb("2e6b2e"), "Interactivos": ROJO}
@@ -249,6 +250,8 @@ def base(pg, atenuado=False, barandillas=True):
                 pg.draw_circle(P(q["x"], q["z"]), 3 if q["prefab"] == "I4" else 1.8, color=AZUL, fill=BLANCO, width=0.8)
         elif i["id"] == "lanzadera":
             t, ram = i["torre"], i["rampa"]
+            areas(pg, i["plataforma"]["huella"], PLATAFORMA)
+            poligono(pg, i["huella"][0], color=ROJO, width=1.2)
             pg.draw_rect(R(t["x"] - 3, t["z"] - 3, t["x"] + 3, t["z"] + 3), color=ROJO, width=1.2)
             pg.draw_rect(R(t["x"] - 2, t["z"] - 2, t["x"] + 2, t["z"] + 2), color=NEGRO, fill=ROJO, width=0.8)
             pg.draw_rect(R(ram["x"] - 1, ram["z"] - 1, ram["x"] + 1, ram["z"] + 1), color=NEGRO, fill=BLANCO, width=0.6)
@@ -353,6 +356,7 @@ def p_plano(doc):
         ("area", SUELO["S1"], "Adoquín rosa"), ("area", SUELO["S2"], "Adoquín gris"), ("area", SUELO["S3"], "Césped"),
         ("area", AGUA, "Agua (fuente)"), ("area", EDIF, "Edificio"), ("area", EXT, "Edificio exterior (telón de fondo)"),
         ("area", rgb("f6d5d5"), "Atracción interactiva"), ("area", rgb("fbe4c4"), "Atracción opcional"),
+        ("area", PLATAFORMA, "Plataforma de La Lanzadera"),
         ("linea", NEGRO, "Contorno de la zona"), ("punto", rgb("81c784"), "Árbol"), ("punto", rgb("ffd54f"), "Farola"),
         ("area", rgb("6d4c41"), "Banco"), ("punto", rgb("455a64"), "Papelera"), ("area", rgb("66bb6a"), "Jardinera"),
         ("area", ROJO, "Panel de control"), ("area", rgb("00897b"), "Máquina expendedora"),
@@ -516,6 +520,7 @@ def anclas_prefabs():
     for i in L["interactivos"]:
         if i["id"] == "lanzadera":
             a += [(i[k]["prefab"], i[k]["x"] + dx, i[k]["z"]) for k, dx in (("torre", -2), ("gondola", 3), ("rampa", 0))]
+            a.append((i["plataforma"]["prefab"], -61, 101))
         else:
             a += [(q["prefab"], q["x"], q["z"]) for q in i["piezas"][:3]]
     a += [(p["prefab"], p["x"], p["z"]) for p in L["paneles"]]
@@ -571,6 +576,23 @@ def p_enlaces(doc):
             texto(pg, caja.x0 + 16, caja.y0 + 35, f"{nota}: pendiente", 12, GRIS)
 
 
+def comprobar_plataforma():
+    """La plataforma no sale de la huella, no pisa la torre y toca el borde alto de la rampa."""
+    lz = next(i for i in L["interactivos"] if i["id"] == "lanzadera")
+    t, ram, losas = lz["torre"], lz["rampa"], lz["plataforma"]["huella"]
+    celdas = [(x + 1, z + 1) for x in range(XMIN, XMAX, 2) for z in range(ZMIN, ZMAX, 2)
+              if any(en_loop(x + 1, z + 1, q) for q in losas)]
+    for x, z in celdas:
+        if not any(en_loop(x, z, q) for q in lz["huella"]):
+            raise RuntimeError(f"La plataforma sale de la huella en ({x}, {z})")
+        if abs(x - t["x"]) < 3 and abs(z - t["z"]) < 3:
+            raise RuntimeError(f"La plataforma atraviesa la torre en ({x}, {z})")
+    a = math.radians(ram["rot"])            # la rampa baja hacia su +Z local
+    alto = (round(ram["x"] - 2 * math.sin(a)), round(ram["z"] - 2 * math.cos(a)))
+    if alto not in celdas or (ram["x"], ram["z"]) in celdas:
+        raise RuntimeError("La rampa no conecta con la plataforma")
+
+
 def comprobar_accesos():
     """Recorre a pie la zona desde el acceso (celdas de 0,5 m) y verifica los cierres."""
     paso = 0.5
@@ -623,6 +645,7 @@ def comprobar_accesos():
 
 def main():
     comprobar_accesos()
+    comprobar_plataforma()
     doc = fitz.open()
     for f in (p_plano, p_zonas, p_recorrido, p_interactivos, p_prefabs, p_enlaces):
         f(doc)

@@ -593,6 +593,7 @@
     {"codigo": "S3", "nombre": "Césped", "categoria": "Suelos", "medida_m": "2 x 2", "altura_m": 0.1},
     {"codigo": "S4", "nombre": "Bordillo", "categoria": "Suelos", "medida_m": "2 x 0,2", "altura_m": 0.15},
     {"codigo": "S5", "nombre": "Rampa", "categoria": "Suelos", "medida_m": "2 x 2", "altura_m": 0.5},
+    {"codigo": "S6", "nombre": "Plataforma", "categoria": "Suelos", "medida_m": "2 x 2", "altura_m": 0.5},
     {"codigo": "E1", "nombre": "Pared", "categoria": "Edificios", "medida_m": "2 m", "altura_m": 3.5},
     {"codigo": "E2", "nombre": "Esquina", "categoria": "Edificios", "medida_m": "2 m", "altura_m": 3.5},
     {"codigo": "E3", "nombre": "Pared con hueco", "categoria": "Edificios", "medida_m": "2 m", "altura_m": 3.5},

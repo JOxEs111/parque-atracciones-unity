@@ -23,6 +23,7 @@ public static class GeneradorEscena
     const float AlturaGondolaLanzadera = 1f;
     const float AlturaPared = 3.5f;         // E1-E6: ahí apoya la cubierta
     const float AlturaTejado = 0.5f;        // E7
+    const float GrosorPared = 0.2f;         // E1-E6, hacia dentro de la huella (docs/convenciones_edificios.md)
 
     // Fuente: el agua queda por encima de la base de los surtidores lineales y por debajo de las boquillas.
     const float NivelAgua = 0.15f;
@@ -35,10 +36,10 @@ public static class GeneradorEscena
     // ------------------------------------------------------------ datos de layout.json
 
 #pragma warning disable 0649 // los rellena JsonUtility
-    [Serializable] struct Punto { public int x, z; }
+    [Serializable] struct Punto { public float x, z; }
     [Serializable] class Poligono { public Punto[] p = Array.Empty<Punto>(); }
     [Serializable] class Pieza { public string id = "", prefab = ""; public float x, z, rot; }
-    [Serializable] class Area { public string prefab = ""; public Poligono[] huella = Array.Empty<Poligono>(); public bool con_bordillo; }
+    [Serializable] class Area { public string prefab = ""; public Poligono[] huella = Array.Empty<Poligono>(); public bool con_bordillo, exterior; }
     [Serializable] class Suelos { public string @base = "", bordillo = ""; public Area[] areas = Array.Empty<Area>(); }
     [Serializable] class Cupula { public string prefab = ""; public float x, z, diametro; }
     [Serializable]
@@ -177,12 +178,16 @@ public static class GeneradorEscena
         camara.farClipPlane = 300f;
     }
 
-    /// <summary>Una sola loseta por celda de 2 x 2 m: la del área que la contiene o, si no hay, la de base.</summary>
+    /// <summary>
+    /// Una sola loseta por celda de 2 x 2 m: la del área que la contiene o, si no hay, la de base. Fuera del
+    /// contorno solo hay suelo en las áreas marcadas como exteriores, que quedan detrás del muro invisible.
+    /// </summary>
     static void GenerarSuelos(Layout layout)
     {
         var suelos = Grupo("Suelos");
         var grupos = new Dictionary<string, Transform>();
-        foreach (var celda in Celdas(layout.contorno))
+        var exteriores = layout.suelos.areas.Where(a => a.exterior).SelectMany(a => a.huella).SelectMany(Celdas);
+        foreach (var celda in Celdas(layout.contorno).Union(exteriores))
         {
             var areas = layout.suelos.areas.Where(a => a.huella.Any(h => Dentro(h, celda.x, celda.y))).ToArray();
             if (areas.Length > 1) Debug.LogWarning($"Dos áreas de suelo coinciden en {celda}; se usa {areas[0].prefab}.");
@@ -286,8 +291,8 @@ public static class GeneradorEscena
     }
 
     /// <summary>
-    /// Taquillas con su prefab completo. En el resto, los módulos del layout, E1 en los demás tramos de 2 m del
-    /// perímetro y la cubierta. E2 no tiene posición en el layout, así que no se coloca.
+    /// Taquillas con su prefab completo. En el resto, los módulos del layout, E2 en un tramo de cada esquina
+    /// saliente, E1 en los demás tramos de 2 m del perímetro y la cubierta.
     /// </summary>
     static void GenerarEdificios(Layout layout)
     {
@@ -304,11 +309,18 @@ public static class GeneradorEscena
             }
 
             var pendientes = e.modulos.ToList();
+            var esquinas = e.huella.SelectMany(h => Esquinas(h, e)).ToDictionary(q => q.tramo, q => q.haciaEsquina);
             foreach (var t in e.huella.SelectMany(Tramos))
             {
-                var modulo = pendientes.Find(m => m.x == t.centro.x && m.z == t.centro.y);
-                pendientes.Remove(modulo);
                 var rot = Rotacion(t.fuera);
+                if (esquinas.TryGetValue(t.centro, out var haciaEsquina))
+                {
+                    var c = t.centro - haciaEsquina * GrosorPared / 2f;
+                    Colocar(grupo, "E2", c.x, 0f, c.y, rot);
+                    continue;
+                }
+                var modulo = ModuloEn(e, t.centro);
+                pendientes.Remove(modulo);
                 if (modulo != null && modulo.rot != rot)
                     Debug.LogWarning($"{e.nombre}: {modulo.prefab} en ({modulo.x}, {modulo.z}) no mira hacia fuera (rot {modulo.rot}, fachada {rot}).");
                 Colocar(grupo, modulo?.prefab ?? "E1", t.centro.x, 0f, t.centro.y, modulo?.rot ?? rot);
@@ -328,6 +340,38 @@ public static class GeneradorEscena
                 Cubrir(grupo, e.cupula.prefab, new Vector2(e.cupula.x, e.cupula.z), Vector2.one * e.cupula.diametro,
                     AlturaPared + AlturaTejado);
         }
+    }
+
+    static Pieza ModuloEn(Edificio e, Vector2 centro) => Array.Find(e.modulos, m => m.x == centro.x && m.z == centro.y);
+
+    /// <summary>
+    /// En una esquina saliente las dos paredes comparten un cuadrado de GrosorPared de lado. Se lo queda una de
+    /// ellas y la otra pasa a ser E2, más corta, que acaba a tope contra su cara interior. Devuelve los tramos E2
+    /// y la dirección hacia su esquina. En las entrantes basta con E1: las paredes se tocan sin solaparse.
+    /// </summary>
+    static List<(Vector2 tramo, Vector2 haciaEsquina)> Esquinas(Poligono huella, Edificio e)
+    {
+        var salientes = new List<((Vector2 tramo, Vector2 haciaEsquina) siguiente, (Vector2 tramo, Vector2 haciaEsquina) anterior)>();
+        for (var i = 0; i < huella.p.Length; i++)
+        {
+            var (a, v, fueraAnterior) = Lado(huella, (i + huella.p.Length - 1) % huella.p.Length);
+            var (_, b, fuera) = Lado(huella, i);
+            var prueba = v + (fueraAnterior - fuera) * 0.5f;
+            if (Dentro(huella, prueba.x, prueba.y)) continue; // esquina entrante
+            Vector2 llegada = (v - a).normalized, salida = (b - v).normalized;
+            salientes.Add(((v + salida, -salida), (v - llegada, llegada)));
+        }
+
+        // Primero las que tienen un módulo al lado, que solo dejan una opción.
+        var resultado = new List<(Vector2 tramo, Vector2 haciaEsquina)>();
+        bool Libre(Vector2 tramo) => ModuloEn(e, tramo) == null && resultado.All(r => r.tramo != tramo);
+        foreach (var (siguiente, anterior) in salientes.OrderBy(s => Libre(s.siguiente.tramo) && Libre(s.anterior.tramo)).ToArray())
+        {
+            if (Libre(siguiente.tramo)) resultado.Add(siguiente);
+            else if (Libre(anterior.tramo)) resultado.Add(anterior);
+            else Debug.LogWarning($"{e.nombre}: la esquina junto a {siguiente.tramo} no admite E2 y sus paredes se solapan.");
+        }
+        return resultado;
     }
 
     /// <summary>Coloca una cúpula y ajusta su planta a las medidas pedidas.</summary>
@@ -494,6 +538,8 @@ public static class GeneradorEscena
         if (obstaculos.Count > 0)
             Debug.LogWarning($"La línea del recorrido toca piezas en {obstaculos.Count} tramos (hay que rodearlas):\n" +
                 string.Join("\n", obstaculos));
+        else
+            Debug.Log("La línea del recorrido no toca ninguna pieza.");
     }
 
     /// <summary>Cruza cada torno en línea recta por el centro de su paso, a 0,5 m del pivote.</summary>
@@ -512,13 +558,12 @@ public static class GeneradorEscena
 
     /// <summary>
     /// Avisa de colliders de piezas distintas que se meten más de 6 cm uno en otro (en las esquinas de barandilla
-    /// son 5). No mira suelos ni muros, ni compara atracciones o edificios entre sí, cuyas piezas encajan a propósito.
+    /// son 5). No mira suelos ni muros, ni las piezas de las atracciones entre sí, que encajan a propósito.
     /// </summary>
     static void ComprobarSolapes()
     {
         const float tolerancia = 0.06f;
         var ignorados = new[] { "Suelos", "Muros invisibles" };
-        var encajan = new[] { "Interactivos", "Edificios" };
         var colliders = UnityEngine.Object.FindObjectsByType<Collider>()
             .Where(c => !ignorados.Contains(c.transform.root.name)).ToArray();
         var solapes = new SortedSet<string>(StringComparer.Ordinal);
@@ -529,7 +574,7 @@ public static class GeneradorEscena
                 if (!a.bounds.Intersects(b.bounds)) continue;
                 GameObject da = Dueño(a), db = Dueño(b);
                 if (da == db) continue;
-                if (encajan.Contains(da.transform.root.name) && da.transform.root == db.transform.root) continue;
+                if (da.transform.root.name == "Interactivos" && db.transform.root.name == "Interactivos") continue;
                 if (Physics.ComputePenetration(a, a.transform.position, a.transform.rotation,
                         b, b.transform.position, b.transform.rotation, out _, out var distancia) && distancia > tolerancia)
                     solapes.Add($"{da.name} con {db.name}: {distancia:0.00} m");

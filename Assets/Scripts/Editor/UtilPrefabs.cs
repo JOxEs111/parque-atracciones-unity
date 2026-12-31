@@ -32,6 +32,15 @@ public static class UtilPrefabs
     /// <summary>Objeto raíz del prefab, con el pivote en el suelo (Y=0).</summary>
     public static GameObject Raiz(string codigo) => new GameObject(codigo);
 
+    /// <summary>Hijo vacío que sirve de pivote: lo que cuelgue de él se mueve, gira o escala desde ese punto.</summary>
+    public static GameObject Hijo(GameObject padre, string nombre, Vector3 posicion)
+    {
+        var hijo = new GameObject(nombre);
+        hijo.transform.SetParent(padre.transform, false);
+        hijo.transform.localPosition = posicion;
+        return hijo;
+    }
+
     /// <summary>Añade un cubo sin collider. Centro y tamaño en metros, respecto al padre.</summary>
     public static GameObject Pieza(GameObject padre, string nombre, Vector3 centro, Vector3 medidas, Material material)
         => Primitiva(padre, nombre, PrimitiveType.Cube, centro, medidas, material);
@@ -140,14 +149,19 @@ public static class UtilPrefabs
 
     /// <summary>
     /// Guarda el prefab en Assets/Prefabs/categoria/ con el nombre de la raíz y elimina el objeto temporal.
-    /// Si ya existe, lo sobrescribe conservando su GUID. Usa estatico = false para las piezas que se mueven.
+    /// Si ya existe, lo sobrescribe conservando su GUID. Usa estatico = false si se mueve el prefab
+    /// entero; si solo se mueven algunas partes, pásalas en moviles y quedarán no estáticas con todos sus hijos.
     /// </summary>
-    public static GameObject Guardar(GameObject raiz, string categoria, bool estatico = true)
+    public static GameObject Guardar(GameObject raiz, string categoria, bool estatico = true,
+        params GameObject[] moviles)
     {
         try
         {
             foreach (var t in raiz.GetComponentsInChildren<Transform>(true))
-                GameObjectUtility.SetStaticEditorFlags(t.gameObject, estatico ? Estatico : 0);
+            {
+                var fijo = estatico && !Array.Exists(moviles, m => t.IsChildOf(m.transform));
+                GameObjectUtility.SetStaticEditorFlags(t.gameObject, fijo ? Estatico : 0);
+            }
 
             var ruta = $"{AsegurarCarpeta($"{CarpetaPrefabs}/{categoria}")}/{raiz.name}.prefab";
             var prefab = PrefabUtility.SaveAsPrefabAsset(raiz, ruta, out var correcto);

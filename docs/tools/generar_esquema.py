@@ -244,6 +244,8 @@ def base(pg, atenuado=False, barandillas=True):
     edificios(pg)
     for mq in L["marquesinas"]:
         poligono(pg, mq["huella"], color=rgb("8d4a1f"), fill=None, width=1, dashes="[4 2] 0")
+        for x, z in mq["postes"]:
+            pg.draw_rect(R(x - .2, z - .2, x + .2, z + .2), color=None, fill=rgb("8d4a1f"))
     for i in L["interactivos"]:
         if i["id"] == "fuente":
             for q in i["piezas"]:
@@ -362,7 +364,7 @@ def p_plano(doc):
         ("area", ROJO, "Panel de control"), ("area", rgb("00897b"), "Máquina expendedora"),
         ("linea", rgb("3e2723"), "Puerta"), ("linea", AZUL, "Ventana"), ("linea", rgb("00acc1"), "Pared acristalada"),
         ("linea", NARANJA, "Pared con hueco (ventanilla)"), ("linea", CATEGORIA["Entrada"], "Verja, arco y tornos"),
-        ("linea", NEGRO, "Barandilla (línea fina en el plano)"), ("linea", rgb("8d4a1f"), "Marquesina (discontinua)"),
+        ("linea", NEGRO, "Barandilla (línea fina en el plano)"), ("linea", rgb("8d4a1f"), "Marquesina (discontinua) y sus postes"),
     ])
 
 
@@ -506,7 +508,7 @@ def anclas_prefabs():
         if "cubierta" in e:
             a.append((e["cubierta"], *rotulo_edificio(e)))
         if "cupula" in e:
-            a.append((e["cupula"]["prefab"], e["cupula"]["x"], e["cupula"]["z"]))
+            a.append((e["cupula"]["prefab"], e["cupula"]["x"], e["cupula"]["z"] - e["cupula"]["diametro"] / 4))
     a += [("E9", *centro(mq["huella"])) for mq in L["marquesinas"]]
     a += [(e["prefab_base"], *centro(e["huella"][0])) for e in L["edificios"] if "prefab_base" in e]
     # Entrada y mobiliario: una etiqueta por prefab y zona.

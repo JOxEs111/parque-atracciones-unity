@@ -263,7 +263,8 @@
       "exterior": false,
       "recortado_por_contorno": true,
       "modulos": [{"prefab": "E5", "x": -39, "z": 92, "rot": 180}, {"prefab": "E4", "x": -35, "z": 92, "rot": 180}],
-      "cubierta": "E8"
+      "cubierta": "E7",
+      "cupula": {"prefab": "E8", "x": -39, "z": 100, "diametro": 10}
     },
     {
       "id": "aseos",
@@ -287,14 +288,26 @@
     }
   ],
   "marquesinas": [
-    {"prefab": "E9", "nombre": "Marquesina de tornos", "osm_way": 1106271355, "huella": [[-4, -2], [6, -2], [6, 2], [-4, 2]]},
+    {
+      "prefab": "E9",
+      "nombre": "Marquesina de tornos",
+      "osm_way": 1106271355,
+      "huella": [[-4, -2], [6, -2], [6, 2], [-4, 2]],
+      "postes": [[-3.9, -1.9], [5.9, -1.9], [5.9, 1.9], [-3.9, 1.9]]
+    },
     {
       "prefab": "E9",
       "nombre": "Marquesina de máquinas expendedoras",
       "osm_way": 1510420376,
-      "huella": [[-16, 60], [-12, 60], [-12, 62], [-14, 62], [-14, 64], [-16, 64]]
+      "huella": [[-16, 60], [-12, 60], [-12, 62], [-14, 62], [-14, 64], [-16, 64]],
+      "postes": [[-15.9, 60.1], [-14.1, 63.9], [-15.9, 63.9]]
     },
-    {"prefab": "E9", "nombre": "Marquesina de la tienda", "huella": [[16, 74], [18, 74], [18, 80], [16, 80]]}
+    {
+      "prefab": "E9",
+      "nombre": "Marquesina de la tienda",
+      "huella": [[16, 74], [18, 74], [18, 80], [16, 80]],
+      "postes": [[16.1, 74.1], [17.9, 74.1], [16.1, 79.9]]
+    }
   ],
   "entrada": [
     {"prefab": "N1", "x": -5, "z": -7, "rot": 0, "origen": "diseño"},

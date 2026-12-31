@@ -25,6 +25,9 @@ public static class GeneradorEscena
     const float AlturaTejado = 0.5f;        // E7
     const float GrosorPared = 0.2f;         // E1-E6, hacia dentro de la huella (docs/convenciones_edificios.md)
 
+    // Postes de las marquesinas, desde el suelo hasta la cara inferior de E9.
+    const float AltoPoste = 2.8f, LadoPoste = 0.2f;
+
     // Fuente: el agua queda por encima de la base de los surtidores lineales y por debajo de las boquillas.
     const float NivelAgua = 0.15f;
     const float AltoBorde = 0.35f, AnchoBorde = 0.4f;
@@ -50,7 +53,7 @@ public static class GeneradorEscena
         public Pieza[] modulos = Array.Empty<Pieza>();
         public Cupula cupula = new();
     }
-    [Serializable] class Marquesina { public string prefab = "", nombre = ""; public Poligono huella = new(); }
+    [Serializable] class Marquesina { public string prefab = "", nombre = ""; public Poligono huella = new(), postes = new(); }
     [Serializable]
     class Interactivo
     {
@@ -331,11 +334,8 @@ public static class GeneradorEscena
                 Colocar(grupo, m.prefab, m.x, 0f, m.z, m.rot);
             }
 
-            if (e.cubierta == "E8")
-                Cubrir(grupo, e.cubierta, limites.center, limites.size, AlturaPared);
-            else
-                foreach (var celda in e.huella.SelectMany(Celdas))
-                    Colocar(grupo, e.cubierta, celda.x, AlturaPared, celda.y);
+            foreach (var celda in e.huella.SelectMany(Celdas))
+                Colocar(grupo, e.cubierta, celda.x, AlturaPared, celda.y);
             if (e.cupula.prefab != "")
                 Cubrir(grupo, e.cupula.prefab, new Vector2(e.cupula.x, e.cupula.z), Vector2.one * e.cupula.diametro,
                     AlturaPared + AlturaTejado);
@@ -394,13 +394,26 @@ public static class GeneradorEscena
         cupula.transform.localScale = new Vector3(medidas.x / limites.size.x, 1f, medidas.y / limites.size.z);
     }
 
+    /// <summary>
+    /// Una cubierta por celda y los postes donde diga el layout: puestos en cada esquina, dos de la marquesina de
+    /// las máquinas expendedoras caerían sobre el recorrido.
+    /// </summary>
     static void GenerarMarquesinas(Layout layout)
     {
+        var metal = UtilPrefabs.CargarMaterial("M_Metal");
+        var medidas = new Vector3(LadoPoste, AltoPoste, LadoPoste);
         var marquesinas = Grupo("Marquesinas");
         foreach (var m in layout.marquesinas)
         {
             var grupo = Grupo(m.nombre, marquesinas);
             foreach (var celda in Celdas(m.huella)) Colocar(grupo, m.prefab, celda.x, 0f, celda.y);
+            foreach (var p in m.postes.p)
+            {
+                var poste = UtilPrefabs.Pieza(grupo.gameObject, FormattableString.Invariant($"Poste ({p.x}, {p.z})"),
+                    new Vector3(p.x, AltoPoste / 2f, p.z), medidas, metal);
+                UtilPrefabs.Colision(poste, Vector3.zero, Vector3.one);
+                poste.isStatic = true;
+            }
         }
     }
 

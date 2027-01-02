@@ -11,7 +11,11 @@ public class Lanzadera : Interactuable
     public float alturaMaxima = 63f;
     public float velocidadSubida = 12f;
     public float tiempoArriba = 2f;
-    public float velocidadCaida = 35f;
+
+    [Header("Caída y frenada")]
+    public float gravedadCaida = 9.81f;
+    public float deceleracionFreno = 25f;
+    public float velocidadMinima = 0.5f; // para que termine de posarse
 
     private Vector3 posicionInicial;
 
@@ -38,11 +42,16 @@ public class Lanzadera : Interactuable
             // 2. Pausa arriba
             yield return new WaitForSeconds(tiempoArriba);
 
-            // 3. Caída
-            while (Vector3.Distance(gondola.localPosition, posicionInicial) > 0.05f)
+            // 3. Caída libre hasta que hace falta frenar para llegar abajo parado.
+            float velocidad = 0f;
+            float restante = gondola.localPosition.y - posicionInicial.y;
+            while (restante > 0.01f)
             {
-                gondola.localPosition = Vector3.MoveTowards(
-                    gondola.localPosition, posicionInicial, velocidadCaida * Time.deltaTime);
+                float limiteFreno = Mathf.Sqrt(2f * deceleracionFreno * restante);
+                velocidad = Mathf.Min(velocidad + gravedadCaida * Time.deltaTime, limiteFreno);
+                velocidad = Mathf.Max(velocidad, velocidadMinima);
+                restante = Mathf.Max(restante - velocidad * Time.deltaTime, 0f);
+                gondola.localPosition = posicionInicial + Vector3.up * restante;
                 yield return null;
             }
 

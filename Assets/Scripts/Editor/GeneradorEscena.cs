@@ -37,7 +37,7 @@ public static class GeneradorEscena
     const float AltoCierreFuente = 3f;      // collider del borde, para que no se pueda saltar
 
     // Jugador: centro de la cápsula al empezar (cae hasta apoyarse) y cámara respecto a él.
-    const float AlturaInicio = 1.1f, AlturaOjos = 0.7f;
+    const float AlturaInicio = 1.1f, AlturaOjos = 0.6f;
 
     // Zonas: cada trigger se encoge para que la cápsula del jugador nunca toque dos a la vez; así, al volver
     // atrás, siempre hay una entrada nueva que actualiza el nombre.

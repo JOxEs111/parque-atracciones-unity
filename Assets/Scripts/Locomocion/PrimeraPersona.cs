@@ -82,12 +82,14 @@ public class PrimeraPersona : MonoBehaviour
         if (teclado.wKey.isPressed || teclado.upArrowKey.isPressed) z += 1f;
 
         Vector3 direccion = (transform.right * x + transform.forward * z).normalized;
-        controller.Move(direccion * velocidad * Time.deltaTime);
+        Vector3 desplazamiento = direccion * velocidad;
 
         if (controller.isGrounded && velocidadVertical.y < 0f)
             velocidadVertical.y = -2f;
 
         velocidadVertical.y += gravedad * Time.deltaTime;
-        controller.Move(velocidadVertical * Time.deltaTime);
+        desplazamiento.y = velocidadVertical.y;
+
+        controller.Move(desplazamiento * Time.deltaTime);
     }
 }

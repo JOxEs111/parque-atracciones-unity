@@ -343,6 +343,9 @@ public static class GeneradorEscena
         var aviso = Texto(lienzo.transform, "AvisoAccion", centro, new Vector2(0f, -60f), new Vector2(700f, 60f),
             28f, TextAlignmentOptions.Center, "");
 
+        var mensaje = Texto(lienzo.transform, "MensajeEstado", centro, new Vector2(0f, 120f), new Vector2(700f, 60f),
+        26f, TextAlignmentOptions.Center, "");
+
         var inicio = layout.recorrido.trazado.p[0];
         var zonaInicial = layout.zonas.FirstOrDefault(z =>
             inicio.x >= z.x.x && inicio.x <= z.x.z && inicio.z >= z.z.x && inicio.z <= z.z.z);
@@ -356,6 +359,7 @@ public static class GeneradorEscena
         var interfaz = lienzo.AddComponent<InterfazInteraccion>();
         interfaz.interactor = interactor;
         interfaz.avisoAccion = aviso;
+        interfaz.mensaje = mensaje;
         return nombreZona;
     }
 
@@ -378,6 +382,9 @@ public static class GeneradorEscena
         texto.fontSize = cuerpo;
         texto.alignment = alineacion;
         texto.text = contenido;
+        texto.color = Color.white;
+        texto.outlineWidth = 0.2f;
+        texto.outlineColor = new Color32(0, 0, 0, 220);
         return texto;
     }
 

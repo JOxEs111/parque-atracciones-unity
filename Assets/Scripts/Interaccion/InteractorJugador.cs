@@ -7,6 +7,8 @@ public class InteractorJugador : MonoBehaviour
     public Camera camara;
     public float distanciaInteraccion = 3f;
 
+    public Lanzadera lanzaderaApuntada { get; private set; }
+
     void Start()
     {
         if (camara == null)
@@ -15,29 +17,36 @@ public class InteractorJugador : MonoBehaviour
 
     void Update()
     {
-        var teclado = Keyboard.current;
-        if (teclado == null || camara == null) return;
+        if (camara == null) return;
 
-        if (teclado.eKey.wasPressedThisFrame)
+        DetectarInteractuable();
+
+        var teclado = Keyboard.current;
+        if (teclado != null && teclado.eKey.wasPressedThisFrame && lanzaderaApuntada != null)
         {
             IntentarInteractuar();
         }
     }
 
-    void IntentarInteractuar()
+    void DetectarInteractuable()
     {
         Ray rayo = new Ray(camara.transform.position, camara.transform.forward);
         if (Physics.Raycast(rayo, out RaycastHit hit, distanciaInteraccion))
         {
-            Lanzadera lanzadera = hit.collider.GetComponentInParent<Lanzadera>();
-            if (lanzadera != null)
-            {
-                bool activada = lanzadera.Activar();
-                if (activada)
-                    Debug.Log("La Lanzadera activada.");
-                else
-                    Debug.Log("La Lanzadera no está disponible ahora mismo (" + lanzadera.estado + ").");
-            }
+            lanzaderaApuntada = hit.collider.GetComponentInParent<Lanzadera>();
         }
+        else
+        {
+            lanzaderaApuntada = null;
+        }
+    }
+
+    void IntentarInteractuar()
+    {
+        bool activada = lanzaderaApuntada.Activar();
+        if (activada)
+            Debug.Log("La Lanzadera activada.");
+        else
+            Debug.Log("La Lanzadera no está disponible ahora mismo (" + lanzaderaApuntada.estado + ").");
     }
 }

@@ -33,6 +33,9 @@ public static class GeneradorEscena
     const float AltoBorde = 0.35f, AnchoBorde = 0.4f;
     const float AltoCierreFuente = 3f;      // collider del borde, para que no se pueda saltar
 
+    // Jugador: centro de la cápsula al empezar (cae hasta apoyarse) y cámara respecto a él.
+    const float AlturaInicio = 1.1f, AlturaOjos = 0.7f;
+
     const float AltoMuro = 6f, GrosorMuro = 1f;
     const int CapaSinRaycast = 2;           // Ignore Raycast: choca, pero no tapa el rayo de interacción
 
@@ -106,6 +109,7 @@ public static class GeneradorEscena
 
         var escena = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
         Ambiente();
+        var jugador = GenerarJugador(layout);
         GenerarSuelos(layout);
         ColocarLista(Grupo("Entrada"), layout.entrada);
         ColocarLista(Grupo("Mobiliario"), layout.mobiliario);
@@ -121,10 +125,12 @@ public static class GeneradorEscena
         AssetDatabase.SaveAssets();
         Debug.Log($"Escena generada en {Escena}; es la única escena del build.");
 
+        jugador.SetActive(false); // su CharacterController contaría como obstáculo en las comprobaciones
         Physics.SyncTransforms();
         ComprobarRecorrido(layout);
         ComprobarTornos();
         ComprobarSolapes();
+        jugador.SetActive(true);
         if (faltan.Count > 0)
             Debug.LogWarning($"Faltan {faltan.Count} prefabs y se han saltado {faltan.Values.Sum()} piezas: " +
                 string.Join(", ", faltan.Select(f => $"{f.Key} ({f.Value})")) + ". Al generarlos, vuelve a ejecutar este menú.");
@@ -173,12 +179,33 @@ public static class GeneradorEscena
         RenderSettings.ambientSkyColor = new Color(0.46f, 0.52f, 0.6f);
         RenderSettings.ambientEquatorColor = new Color(0.4f, 0.42f, 0.44f);
         RenderSettings.ambientGroundColor = new Color(0.27f, 0.25f, 0.23f);
+    }
+
+    /// <summary>
+    /// Jugador en primera persona al principio del recorrido, mirando a la avenida (+Z). La cámara de la escena
+    /// pasa a ser su hija, a la altura de los ojos.
+    /// </summary>
+    static GameObject GenerarJugador(Layout layout)
+    {
+        var inicio = layout.recorrido.trazado.p[0];
+        var jugador = new GameObject("Jugador") { tag = "Player" };
+        jugador.transform.position = new Vector3(inicio.x, AlturaInicio, inicio.z);
+
+        var control = jugador.AddComponent<CharacterController>();
+        control.radius = RadioCapsula;
+        control.height = AltoCapsula;
+        control.center = Vector3.zero;
+        control.stepOffset = Escalon;
+        control.skinWidth = 0.08f;
 
         var camara = Camera.main;
-        camara.name = "Cámara provisional";
-        camara.transform.SetPositionAndRotation(new Vector3(-3f, 1.7f, -12f), Quaternion.identity);
+        camara.transform.SetParent(jugador.transform, false);
+        camara.transform.SetLocalPositionAndRotation(new Vector3(0f, AlturaOjos, 0f), Quaternion.identity);
         camara.nearClipPlane = 0.1f;
         camara.farClipPlane = 300f;
+
+        jugador.AddComponent<PrimeraPersona>().camara = camara.transform;
+        return jugador;
     }
 
     /// <summary>

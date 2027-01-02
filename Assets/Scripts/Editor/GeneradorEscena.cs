@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.UI;
 
 /// <summary>
 /// Genera Assets/Scenes/Parque.unity desde docs/layout.json con instancias de los prefabs. Cada ejecución rehace
@@ -16,6 +18,7 @@ public static class GeneradorEscena
 {
     const string Escena = "Assets/Scenes/Parque.unity";
     const string RutaLayout = "docs/layout.json";
+    const string RutaFuente = "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset";
     const int Modulo = 2;
 
     // Alturas de colocación que no están en el layout.
@@ -36,6 +39,10 @@ public static class GeneradorEscena
     // Jugador: centro de la cápsula al empezar (cae hasta apoyarse) y cámara respecto a él.
     const float AlturaInicio = 1.1f, AlturaOjos = 0.7f;
 
+    // Zonas: cada trigger se encoge para que la cápsula del jugador nunca toque dos a la vez; así, al volver
+    // atrás, siempre hay una entrada nueva que actualiza el nombre.
+    const float MargenZona = 0.4f, AltoZona = 4f;
+
     const float AltoMuro = 6f, GrosorMuro = 1f;
     const int CapaSinRaycast = 2;           // Ignore Raycast: choca, pero no tapa el rayo de interacción
 
@@ -44,7 +51,7 @@ public static class GeneradorEscena
 #pragma warning disable 0649 // los rellena JsonUtility
     [Serializable] struct Punto { public float x, z; }
     [Serializable] class Poligono { public Punto[] p = Array.Empty<Punto>(); }
-    [Serializable] class Pieza { public string id = "", prefab = ""; public float x, z, rot; }
+    [Serializable] class Pieza { public string id = "", prefab = "", controla = ""; public float x, z, rot; }
     [Serializable] class Area { public string prefab = ""; public Poligono[] huella = Array.Empty<Poligono>(); public bool con_bordillo, exterior; }
     [Serializable] class Suelos { public string @base = "", bordillo = ""; public Area[] areas = Array.Empty<Area>(); }
     [Serializable] class Cupula { public string prefab = ""; public float x, z, diametro; }
@@ -65,7 +72,10 @@ public static class GeneradorEscena
         public Pieza torre = new(), gondola = new(), rampa = new();
         public Area plataforma = new();
         public Pieza[] piezas = Array.Empty<Pieza>();
+        public float altura_caida_m;
     }
+    // En el layout, x y z son pares [mín, máx]: al leerlos, el mínimo queda en .x y el máximo en .z.
+    [Serializable] class Zona { public string id = "", nombre = ""; public Punto x, z; }
     [Serializable] class Recorrido { public Poligono trazado = new(); }
     [Serializable]
     class Layout
@@ -77,6 +87,7 @@ public static class GeneradorEscena
         public Pieza[] entrada = Array.Empty<Pieza>(), mobiliario = Array.Empty<Pieza>(), paneles = Array.Empty<Pieza>();
         public Interactivo[] interactivos = Array.Empty<Interactivo>();
         public Recorrido recorrido = new();
+        public Zona[] zonas = Array.Empty<Zona>();
     }
 #pragma warning restore 0649
 
@@ -113,11 +124,13 @@ public static class GeneradorEscena
         GenerarSuelos(layout);
         ColocarLista(Grupo("Entrada"), layout.entrada);
         ColocarLista(Grupo("Mobiliario"), layout.mobiliario);
-        GenerarInteractivos(layout);
-        ColocarLista(Grupo("Paneles"), layout.paneles);
+        var atracciones = GenerarInteractivos(layout);
+        GenerarPaneles(layout, atracciones);
         GenerarEdificios(layout);
         GenerarMarquesinas(layout);
         GenerarMuros(layout);
+        var textoZona = GenerarInterfaz(layout, jugador.GetComponent<InteractorJugador>());
+        GenerarZonas(layout, textoZona);
 
         if (!EditorSceneManager.SaveScene(escena, Escena))
             throw new InvalidOperationException($"No se pudo guardar {Escena}.");
@@ -205,6 +218,7 @@ public static class GeneradorEscena
         camara.farClipPlane = 300f;
 
         jugador.AddComponent<PrimeraPersona>().camara = camara.transform;
+        jugador.AddComponent<InteractorJugador>().camara = camara;
         return jugador;
     }
 
@@ -237,23 +251,151 @@ public static class GeneradorEscena
             }
     }
 
-    static void GenerarInteractivos(Layout layout)
+    /// <summary>Monta las atracciones y devuelve, por su id, las que se pueden activar. Top Spin es solo decorado.</summary>
+    static Dictionary<string, Interactuable> GenerarInteractivos(Layout layout)
     {
         var interactivos = Grupo("Interactivos");
+        var atracciones = new Dictionary<string, Interactuable>();
         foreach (var i in layout.interactivos)
         {
             var grupo = Grupo(i.nombre, interactivos);
+            GameObject gondola = null;
             if (i.torre.prefab != "")
             {
                 Colocar(grupo, i.torre.prefab, i.torre.x, 0f, i.torre.z, i.torre.rot);
-                Colocar(grupo, i.gondola.prefab, i.gondola.x, AlturaGondolaLanzadera, i.gondola.z, i.gondola.rot);
+                gondola = Colocar(grupo, i.gondola.prefab, i.gondola.x, AlturaGondolaLanzadera, i.gondola.z, i.gondola.rot);
                 Colocar(grupo, i.rampa.prefab, i.rampa.x, 0f, i.rampa.z, i.rampa.rot);
                 foreach (var celda in i.plataforma.huella.SelectMany(Celdas))
                     Colocar(grupo, i.plataforma.prefab, celda.x, 0f, celda.y);
             }
-            foreach (var p in i.piezas)
-                Colocar(grupo, p.prefab, p.x, p.prefab == "I7" ? GeneradorInteractivos.AlturaGondolaTopSpin : 0f, p.z, p.rot);
-            if (i.id == "fuente") Estanque(grupo, i.huella[0]);
+            var piezas = i.piezas
+                .Select(p => Colocar(grupo, p.prefab, p.x, p.prefab == "I7" ? GeneradorInteractivos.AlturaGondolaTopSpin : 0f, p.z, p.rot))
+                .Where(p => p != null).ToArray();
+
+            if (i.id == "lanzadera" && gondola != null)
+            {
+                var lanzadera = grupo.gameObject.AddComponent<Lanzadera>();
+                lanzadera.gondola = gondola.transform;
+                lanzadera.alturaMaxima = i.altura_caida_m;
+                atracciones[i.id] = lanzadera;
+            }
+            if (i.id == "fuente")
+            {
+                Estanque(grupo, i.huella[0]);
+                var fuente = grupo.gameObject.AddComponent<Fuente>();
+                fuente.chorros = piezas.Select(p => p.transform.Find("Chorro")).Where(c => c != null).ToArray();
+                atracciones[i.id] = fuente;
+            }
+        }
+        return atracciones;
+    }
+
+    /// <summary>Paneles I1 enlazados con su atracción. El que no tiene ninguna queda fuera de servicio, con un rótulo.</summary>
+    static void GenerarPaneles(Layout layout, Dictionary<string, Interactuable> atracciones)
+    {
+        var paneles = Grupo("Paneles");
+        foreach (var p in layout.paneles)
+        {
+            var pieza = Colocar(paneles, p.prefab, p.x, 0f, p.z, p.rot, p.id);
+            if (pieza == null) continue;
+
+            var panel = pieza.AddComponent<PanelControl>();
+            panel.nombre = layout.interactivos.First(i => i.id == p.controla).nombre;
+            panel.objetivo = atracciones.GetValueOrDefault(p.controla);
+            panel.indicador = pieza.transform.Find("Pantalla/Botón").GetComponent<Renderer>();
+            panel.cristal = pieza.transform.Find("Pantalla/Cristal").GetComponent<Renderer>();
+            if (panel.FueraDeServicio) Rotular(pieza.transform.Find("Pantalla"), "Fuera de\nservicio");
+        }
+    }
+
+    /// <summary>Texto sobre el cristal de un panel, que mide 0,7 x 0,4 m y está a 2 cm de la pantalla.</summary>
+    static void Rotular(Transform pantalla, string texto)
+    {
+        var rotulo = new GameObject("Rótulo").AddComponent<TextMeshPro>();
+        rotulo.transform.SetParent(pantalla, false);
+        rotulo.transform.localPosition = new Vector3(-0.1f, 0f, -0.025f);
+        rotulo.rectTransform.sizeDelta = new Vector2(0.64f, 0.34f);
+        rotulo.font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(RutaFuente);
+        rotulo.text = texto;
+        rotulo.color = Color.white;
+        rotulo.alignment = TextAlignmentOptions.Center;
+        rotulo.enableAutoSizing = true;
+        rotulo.fontSizeMin = 0.1f;
+        rotulo.fontSizeMax = 2f;
+    }
+
+    // ------------------------------------------------------------ interfaz y zonas
+
+    /// <summary>Retícula, aviso de acción, nombre de la zona y ayuda de controles. Devuelve el texto de la zona.</summary>
+    static TextMeshProUGUI GenerarInterfaz(Layout layout, InteractorJugador interactor)
+    {
+        var lienzo = new GameObject("Interfaz");
+        lienzo.AddComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+        var escala = lienzo.AddComponent<CanvasScaler>();
+        escala.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        escala.referenceResolution = new Vector2(1920f, 1080f);
+
+        var centro = new Vector2(0.5f, 0.5f);
+        var reticula = new GameObject("Reticula").AddComponent<Image>();
+        Situar(reticula, lienzo.transform, centro, Vector2.zero, new Vector2(12f, 12f));
+        reticula.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
+
+        var aviso = Texto(lienzo.transform, "AvisoAccion", centro, new Vector2(0f, -60f), new Vector2(700f, 60f),
+            28f, TextAlignmentOptions.Center, "");
+
+        var inicio = layout.recorrido.trazado.p[0];
+        var zonaInicial = layout.zonas.FirstOrDefault(z =>
+            inicio.x >= z.x.x && inicio.x <= z.x.z && inicio.z >= z.z.x && inicio.z <= z.z.z);
+        var nombreZona = Texto(lienzo.transform, "NombreZona", new Vector2(0f, 1f), new Vector2(220f, -45f),
+            new Vector2(400f, 50f), 24f, TextAlignmentOptions.Left, zonaInicial?.nombre ?? "");
+
+        Texto(lienzo.transform, "AyudaControles", Vector2.zero, new Vector2(240f, 105f), new Vector2(440f, 180f),
+            22f, TextAlignmentOptions.BottomLeft,
+            "WASD / Flechas · Moverse\nRatón · Mirar\nE · Interactuar\nClic · Capturar el ratón\nEsc · Soltar el ratón");
+
+        var interfaz = lienzo.AddComponent<InterfazInteraccion>();
+        interfaz.interactor = interactor;
+        interfaz.avisoAccion = aviso;
+        return nombreZona;
+    }
+
+    static void Situar(Graphic elemento, Transform padre, Vector2 ancla, Vector2 posicion, Vector2 medidas)
+    {
+        var rect = elemento.rectTransform;
+        rect.SetParent(padre, false);
+        rect.anchorMin = rect.anchorMax = ancla;
+        rect.anchoredPosition = posicion;
+        rect.sizeDelta = medidas;
+        elemento.raycastTarget = false;
+    }
+
+    static TextMeshProUGUI Texto(Transform padre, string nombre, Vector2 ancla, Vector2 posicion, Vector2 medidas,
+        float cuerpo, TextAlignmentOptions alineacion, string contenido)
+    {
+        var texto = new GameObject(nombre).AddComponent<TextMeshProUGUI>();
+        Situar(texto, padre, ancla, posicion, medidas);
+        texto.font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(RutaFuente);
+        texto.fontSize = cuerpo;
+        texto.alignment = alineacion;
+        texto.text = contenido;
+        return texto;
+    }
+
+    /// <summary>Un trigger sin malla por zona del layout, que al entrar escribe su nombre.</summary>
+    static void GenerarZonas(Layout layout, TextMeshProUGUI texto)
+    {
+        var zonas = Grupo("Zonas");
+        foreach (var z in layout.zonas)
+        {
+            var zona = Grupo(z.nombre, zonas).gameObject;
+            zona.layer = CapaSinRaycast;
+            zona.transform.localPosition = new Vector3((z.x.x + z.x.z) / 2f, AltoZona / 2f, (z.z.x + z.z.z) / 2f);
+            var caja = zona.AddComponent<BoxCollider>();
+            caja.isTrigger = true;
+            caja.size = new Vector3(z.x.z - z.x.x - 2f * MargenZona, AltoZona, z.z.z - z.z.x - 2f * MargenZona);
+            var nombre = zona.AddComponent<ZonaParque>();
+            nombre.nombreZona = z.nombre;
+            nombre.textoNombreZona = texto;
         }
     }
 
@@ -612,7 +754,7 @@ public static class GeneradorEscena
     static void ComprobarSolapes()
     {
         const float tolerancia = 0.06f;
-        var ignorados = new[] { "Suelos", "Muros invisibles" };
+        var ignorados = new[] { "Suelos", "Muros invisibles", "Zonas" };
         var colliders = UnityEngine.Object.FindObjectsByType<Collider>()
             .Where(c => !ignorados.Contains(c.transform.root.name)).ToArray();
         var solapes = new SortedSet<string>(StringComparer.Ordinal);
